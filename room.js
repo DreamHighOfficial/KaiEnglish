@@ -17,12 +17,12 @@ async function enterRoom(id,teacher){const c=liveList.find(x=>x.id===id);if(!c||
  const r=R={c,teacher,sess:uid(),share:null,peerShare:false,ink:[],pen:'pen'};
  const el=r.el=document.createElement('div');el.style.cssText='position:fixed;inset:0;z-index:9;background:#0b1224;color:#fff;display:flex;flex-direction:column;gap:8px;padding:10px';
  const vid=(i,m)=>`<div class="v" style="position:relative;flex:1 1 280px;min-width:0;min-height:160px"><video id="${i}" autoplay playsinline ${m?'muted':''} style="position:absolute;width:100%;height:100%;object-fit:contain;background:#000;border-radius:10px"></video><span id="m_${i}" role="img" style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:6px;border-radius:99px;line-height:0"></span></div>`;
- el.innerHTML=`<div>${esc(c.title)}, ${esc(c.start)}–${esc(c.end)} · <span id="rs">Waiting for the other person…</span><br><small>${teacher?'<span id="rec">Starting recording…</span>':'This class is recorded.'}</small></div><style>@media(min-width:601px){#tiles.sh{display:grid!important;grid-template-columns:minmax(0,3fr) minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}#tiles.sh #wrap{grid-row:span 2}#tiles.sh>.v{min-height:0!important}}</style><div id="tiles" style="flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:8px"><div id="wrap" hidden style="position:relative;flex:3 1 100%;min-height:45%"><video id="vs" autoplay playsinline muted style="position:absolute;width:100%;height:100%;object-fit:contain;background:#000"></video><canvas id="ink" style="position:absolute;width:100%;height:100%;object-fit:contain;touch-action:none;cursor:crosshair"></canvas></div>${vid('vr')}${vid('vl',1)}</div><div id="tools" class="bar" hidden style="margin:0;justify-content:center"><button id="tp">Pen ✓</button><button id="th">Highlighter</button><button id="tc">Clear drawings</button></div><div class="bar" style="margin:0;justify-content:center"><button id="bm">Mute</button><button id="bc">Camera off</button><button id="bw">Whiteboard</button><button id="bh">Raise hand</button><button id="bt">Give a star ⭐</button><button id="bk">Chat</button><button id="bv">Video settings</button><button id="bs">Share screen</button><button id="bx" class="go">Leave class</button></div>`;
+ el.innerHTML=`<div>${esc(c.title)}, ${esc(c.start)}–${esc(c.end)} · <span id="rs">Waiting for the other person…</span><br><small>${teacher?'<span id="rec">Starting recording…</span>':'This class is recorded.'}</small></div><style>@media(min-width:601px){#tiles.sh{display:grid!important;grid-template-columns:minmax(0,3fr) minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}#tiles.sh #wrap{grid-row:span 2}#tiles.sh>.v{min-height:0!important}}</style><div id="tiles" style="flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:8px"><div id="wrap" hidden style="position:relative;flex:3 1 100%;min-height:45%"><video id="vs" autoplay playsinline muted style="position:absolute;width:100%;height:100%;object-fit:contain;background:#000"></video><canvas id="ink" style="position:absolute;width:100%;height:100%;object-fit:contain;touch-action:none;cursor:crosshair"></canvas></div>${vid('vr')}${vid('vl',1)}</div>${toolbars()}`;
  document.body.append(el);setupInk(r);features(r);
  r.ac=new AudioContext();
  mic('vl',false);mic('vr',false);await media(r);if(R!==r)return;
- $('bm').onclick=()=>{r.muted=!r.muted;apply(r);$('bm').textContent=r.muted?'Unmute':'Mute';mic('vl',r.muted);send({m:!!r.muted})};
- $('bc').onclick=()=>{r.off=!r.off;apply(r);$('bc').textContent=r.off?'Camera on':'Camera off'};$('bv').onclick=()=>videoSettings(r);
+ $('bm').onclick=()=>{r.muted=!r.muted;apply(r);label('bm',r.muted?'Unmute':'Mute',r.muted?'micoff':'mic');mic('vl',r.muted);send({m:!!r.muted})};
+ $('bc').onclick=()=>{r.off=!r.off;apply(r);label('bc',r.off?'Start video':'Stop video',r.off?'camoff':'cam')};$('bv').onclick=()=>videoSettings(r);
  $('bs').onclick=toggleShare;$('bx').onclick=leaveRoom;onbeforeunload=e=>e.preventDefault();
  const ref=r.ref=fs.doc('rooms/'+c.rid),fail=e=>{$('rs').textContent='Could not connect ('+(e.code||e.message)+'). Leave and enter again.'};
  try{if(teacher){await ref.set({teacher:me,student:c.student,startAt:new Date(c.at),t:r.sess});startRecording(r);serveWatchers(r)}
@@ -45,18 +45,9 @@ const gathered=pc=>new Promise(done=>{if(pc.iceGatheringState==='complete')retur
 const send=m=>R?.ch?.readyState==='open'&&R.ch.send(JSON.stringify(m));
 function wire(r,ch){r.ch=ch;ch.onopen=()=>{send({s:!!r.share});send({m:!!r.muted});if(r.share)r.ink.forEach(l=>send({l}))};
  ch.onmessage=e=>{const m=JSON.parse(e.data);if(extra(r,m))return;if('m'in m)mic('vr',m.m);else if('s'in m){if(m.s!==r.peerShare)r.ink=[];r.peerShare=m.s;showScreen(r)}else if(m.l)r.ink.push(m.l);else r.ink=[];paint(r)}}
-function showScreen(r){const on=!!(r.share||r.peerShare),src=r.share?new MediaStream([r.share]):r.screenIn;$('wrap').hidden=$('tools').hidden=!on;$('tiles').classList.toggle('sh',on);
+function showScreen(r){const on=!!(r.share||r.peerShare),src=r.share?new MediaStream([r.share]):r.screenIn;$('wrap').hidden=!on;if(!on){r.annot=false;r.pen='none'}tools(r);$('tiles').classList.toggle('sh',on);
  if(src&&$('vs').srcObject?.getTracks()[0]!==src.getTracks()[0])$('vs').srcObject=src;$('bs').disabled=$('bw').disabled=!r.share&&r.peerShare}
-// Drawings are stored as fractions of the shared picture, so they line up on every screen size.
-function stroke(g,[x,y,u,v,h],W,H){g.strokeStyle=h?'rgba(255,220,0,.35)':'#e5262b';g.lineWidth=W*(h?.018:.003);g.lineCap='round';g.beginPath();g.moveTo(x*W,y*H);g.lineTo(u*W,v*H);g.stroke()}
-function paint(r){const c=$('ink'),v=$('vs');c.width=v.videoWidth||1280;c.height=v.videoHeight||720;const g=c.getContext('2d');r.ink.forEach(l=>stroke(g,l,c.width,c.height))}
-function setupInk(r){const c=$('ink');let last;$('vs').onresize=()=>paint(r);
- const at=e=>{const b=c.getBoundingClientRect(),k=Math.min(b.width/c.width,b.height/c.height),w=c.width*k,h=c.height*k;return[(e.clientX-b.left-(b.width-w)/2)/w,(e.clientY-b.top-(b.height-h)/2)/h]};
- c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);last=at(e)};c.onpointerup=c.onpointercancel=()=>last=null;
- c.onpointermove=e=>{if(!last)return;const p=at(e),l=[...last,...p,r.pen==='hi'?1:0];last=p;r.ink.push(l);stroke(c.getContext('2d'),l,c.width,c.height);send({l})};
- const pick=p=>{r.pen=p;$('tp').textContent=p==='pen'?'Pen ✓':'Pen';$('th').textContent=p==='hi'?'Highlighter ✓':'Highlighter'};
- $('tp').onclick=()=>pick('pen');$('th').onclick=()=>pick('hi');$('tc').onclick=()=>{r.ink=[];paint(r);send({x:1})}}
-async function setShare(t){const r=R;r.share=t;r.ink=[];await r.tr?.[2].sender.replaceTrack(t);send({s:!!t});showScreen(r);paint(r);$('bs').textContent=t?'Stop sharing':'Share screen'}
+async function setShare(t){const r=R;r.share=t;r.ink=[];r.redo=[];await r.tr?.[2].sender.replaceTrack(t);send({s:!!t});showScreen(r);paint(r);label('bs',t?'Stop share':'Share')}
 async function toggleShare(){if(R.share){R.share.stop();return setShare(null)}
  try{const t=(await navigator.mediaDevices.getDisplayMedia({video:true})).getVideoTracks()[0];t.onended=()=>R&&setShare(null);await setShare(t)}catch{toast('Screen sharing did not start. It needs a computer.')}}
 function leaveRoom(){const r=R;R=null;r.unsub?.();r.pc?.close();r.share?.stop();stopMedia(r);r.unwatch?.();r.watchers?.forEach(p=>p.close());clearInterval(r.timer);r.rec?.state==='recording'&&r.rec.stop();r.clock?.terminate();r.el.remove();onbeforeunload=null}
@@ -133,14 +124,14 @@ function features(r){r.stars=0;r.el.insertAdjacentHTML('beforeend','<div id="cha
  $('rs').insertAdjacentHTML('afterend',' · <span id="left"></span> <span id="stars"></span>');
  const tick=()=>{const m=Math.ceil((r.c.endAt-Date.now())/6e4);$('left').textContent=m>0?m+' min left':'Class time is over'};tick();r.timer=setInterval(tick,15000);
  $('bt').hidden=!r.teacher;$('bh').hidden=r.teacher;
- $('bk').onclick=()=>{$('chat').hidden=!$('chat').hidden;$('bk').textContent='Chat'};
+ $('bk').onclick=()=>{$('chat').hidden=!$('chat').hidden;label('bk','Chat')};
  $('ci').onkeydown=e=>{const c=e.target.value.trim();if(e.key!=='Enter'||!c)return;if(r.ch?.readyState!=='open')return toast('Not connected yet');send({c});say2('You',c);e.target.value=''};
  $('bh').onclick=()=>{send({h:1});toast('Hand raised')};
  $('bt').onclick=()=>{if(r.ch?.readyState!=='open')return toast('Not connected yet');send({st:++r.stars});$('stars').textContent='⭐ '+r.stars};
  $('bw').onclick=async()=>{if(r.share){r.share.stop();await setShare(null)}const c=document.createElement('canvas');c.width=1280;c.height=720;const g=c.getContext('2d'),d=()=>{g.fillStyle='#fff';g.fillRect(0,0,1280,720)};d();
   const t=c.captureStream(5).getVideoTracks()[0],i=setInterval(()=>t.readyState==='live'?d():clearInterval(i),500);await setShare(t)}}
 function say2(who,text){const p=document.createElement('p');p.textContent=who+': '+text;$('log').append(p);$('log').scrollTop=1e6}
-function extra(r,m){if(m.c){say2(r.teacher?'Student':'Teacher',m.c);if($('chat').hidden)$('bk').textContent='Chat (new)'}else if(m.h)toast('✋ The student raised a hand');else if(m.st){r.stars=m.st;$('stars').textContent='⭐ '+m.st;toast('⭐ You got a star!')}else return false;return true}
+function extra(r,m){if(m.del){r.ink=r.ink.filter(i=>i.id!==m.del);paint(r)}else if(m.z)point(r,m.z);else if(m.c){say2(r.teacher?'Student':'Teacher',m.c);if($('chat').hidden)label('bk','New chat')}else if(m.h)toast('✋ The student raised a hand');else if(m.st){r.stars=m.st;$('stars').textContent='⭐ '+m.st;toast('⭐ You got a star!')}else return false;return true}
 
 // Admin watching: the teacher's browser sends the class picture it records. The admin sends nothing.
 function serveWatchers(r){const seen=new Set();r.watchers=[];
@@ -158,3 +149,44 @@ function watch(rid){const el=document.createElement('div');el.style.cssText='pos
   await pc.setLocalDescription();await gathered(pc);await mine.set({t,offer:pc.localDescription.sdp});
   un2=mine.onSnapshot(a=>{const x=a.data();if(x?.answer&&pc.signalingState==='have-local-offer')pc.setRemoteDescription({type:'answer',sdp:x.answer})})}catch(e){fail(e)}},fail);
  el.querySelector('button').onclick=()=>{un();un2?.();pc?.close();mine.delete().catch(()=>{});el.remove()}}
+
+
+// Zoom-style controls.
+const PATHS={mic:'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3',cam:'M3 7h12v10H3zM15 11l6-4v10l-6-4',share:'M3 5h18v14H3zM12 16V8M8 12l4-4 4 4',board:'M4 4h16v12H4zM8 20l4-4 4 4',pen:'M4 20l1-5L16 4l4 4L9 19z',chat:'M4 5h16v11H11l-5 4v-4H4z',hand:'M7 13V6M10 12V4M13 12V5M16 13V7M7 13v2a5 5 0 0 0 9 0v-2',star:'M12 3l3 6 6 .9-4.500 4.3 1 6.3-5.500-3-5.500 3 1-6.3L3 9.900 9 9z',gear:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',leave:'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
+ mouse:'M6 3l12 10h-7l-4 7z',text:'M5 5h14M12 5v15',hi:'M5 20h14M8 15l8-11 3 2-8 11H8z',check:'M4 13l5 5L20 6',laser:'M12 9a3 3 0 1 0 .1 0M12 2v3M12 19v3M2 12h3M19 12h3',erase:'M8 20h12M4 15l10-11 6 6-9 10H8z',undo:'M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12',redo:'M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12',trash:'M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14',save:'M12 4v11M7 11l5 5 5-5M5 20h14',close:'M6 6l12 12M18 6L6 18'};PATHS.micoff=PATHS.mic+'M4 4l16 16';PATHS.camoff=PATHS.cam+'M3 3l18 18';
+const icon=k=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[k]}"/></svg>`;
+const tbtn=([id,k,t])=>`<button id="${id}" type="button" title="${t}">${icon(k)}<span>${t}</span></button>`;
+function label(id,t,k){const b=$(id);if(!b)return;b.querySelector('span').textContent=t;b.title=t;if(k)b.querySelector('path').setAttribute('d',PATHS[k])}
+const TOOLS=[['t_none','mouse','Mouse'],['t_text','text','Text'],['t_pen','pen','Draw'],['t_hi','hi','Highlight'],['t_check','check','Stamp'],['t_laser','laser','Spotlight'],['t_erase','erase','Eraser']];
+function toolbars(){return `<style>.zb button,#tools button{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#eee;font-size:11px;padding:5px 8px;min-width:52px}.zb button:hover,#tools button:hover,#tools button.on{background:#2d6cdf}.zb button:disabled{opacity:.35}.zb{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;background:#1f2023;border-radius:10px;padding:4px}
+ #tools{position:absolute;left:10px;top:64px;bottom:96px;display:flex;flex-direction:column;overflow-y:auto;background:#1f2023;border-radius:10px;padding:4px;z-index:2}#tools[hidden]{display:none}#tools button{flex:none}#bx{background:#c62828}</style>
+ <div id="tools" hidden>${TOOLS.map(tbtn).join('')}<input id="col" type="color" value="#e5262b" aria-label="Colour" style="flex:none;width:100%;padding:2px">${[['tu','undo','Undo'],['tr','redo','Redo'],['tc','trash','Clear'],['td','save','Save'],['tz','close','Close']].map(tbtn).join('')}</div>
+ <div class="zb">${[['bm','mic','Mute'],['bc','cam','Stop video'],['bs','share','Share'],['bw','board','Whiteboard'],['ba','pen','Annotate'],['bk','chat','Chat'],['bh','hand','Raise hand'],['bt','star','Give star'],['bv','gear','Settings'],['bx','leave','Leave']].map(tbtn).join('')}</div>`}
+function tools(r){const on=!$('wrap').hidden&&r.annot;$('tools').hidden=!on;$('ink').style.pointerEvents=on&&r.pen!=='none'?'auto':'none';TOOLS.forEach(([id])=>$(id).classList.toggle('on',id==='t_'+r.pen))}
+// Marks are stored as fractions of the shared picture, so they line up on every screen size.
+function mark(g,i,W,H){g.strokeStyle=g.fillStyle=i.c;g.lineCap=g.lineJoin='round';
+ if(i.t){g.font=`600 ${W*(i.t==='✓'?.05:.025)}px Figtree,sans-serif`;g.textBaseline='middle';return g.fillText(i.t,i.p[0]*W,i.p[1]*H)}
+ g.globalAlpha=i.h?.35:1;g.lineWidth=W*(i.h?.018:.003);g.beginPath();g.moveTo(i.p[0]*W,i.p[1]*H);g.lineTo(i.p[2]*W,i.p[3]*H);g.stroke();g.globalAlpha=1}
+function paint(r){const c=$('ink'),v=$('vs');c.width=v.videoWidth||1280;c.height=v.videoHeight||720;const g=c.getContext('2d');r.ink.forEach(i=>mark(g,i,c.width,c.height));
+ if(r.dot){g.fillStyle='rgba(255,30,30,.7)';g.beginPath();g.arc(r.dot[0]*c.width,r.dot[1]*c.height,c.width*.012,0,7);g.fill()}}
+function point(r,z){r.dot=z;paint(r);clearTimeout(r.fade);r.fade=setTimeout(()=>{r.dot=null;if(R===r)paint(r)},1200)}
+function put(r,i){r.ink.push(i);r.mine.push(i.id);r.redo=[];mark($('ink').getContext('2d'),i,$('ink').width,$('ink').height);send({l:i})}
+function drop(r,id){const gone=r.ink.filter(i=>i.id===id);r.ink=r.ink.filter(i=>i.id!==id);paint(r);send({del:id});return gone}
+function setupInk(r){const c=$('ink');let last,id;r.mine=[];r.redo=[];r.pen='none';$('vs').onresize=()=>paint(r);
+ const at=e=>{const b=c.getBoundingClientRect(),k=Math.min(b.width/c.width,b.height/c.height),w=c.width*k,h=c.height*k;return[(e.clientX-b.left-(b.width-w)/2)/w,(e.clientY-b.top-(b.height-h)/2)/h]};
+ const erase=([x,y])=>{const hit=r.ink.find(i=>Math.hypot((i.p[2]??i.p[0])-x,(i.p[3]??i.p[1])-y)<.025||Math.hypot(i.p[0]-x,i.p[1]-y)<.025);if(hit)drop(r,hit.id)};
+ c.onpointerdown=e=>{const p=at(e);id=uid();if(r.pen==='text'){e.preventDefault();return typeAt(r,e,p)}if(r.pen==='check')return put(r,{id,p,t:'✓',c:$('col').value});c.setPointerCapture(e.pointerId);last=p;if(r.pen==='erase')erase(p)};
+ c.onpointerup=c.onpointercancel=()=>last=null;
+ c.onpointermove=e=>{const p=at(e);if(r.pen==='laser'){point(r,p);return send({z:p})}if(!last)return;if(r.pen==='erase')erase(p);else put(r,{id,p:[...last,...p],c:$('col').value,h:r.pen==='hi'});last=p};
+ TOOLS.forEach(([b])=>$(b).onclick=()=>{r.pen=b.slice(2);tools(r)});
+ $('ba').onclick=()=>{if($('wrap').hidden)return toast('Share a screen or whiteboard first');r.annot=!r.annot;r.pen=r.annot?'pen':'none';tools(r)};
+ $('tz').onclick=()=>{r.annot=false;r.pen='none';tools(r)};
+ $('tu').onclick=()=>{let i;while((i=r.mine.pop())){const g=drop(r,i);if(g.length){r.redo.push(g);break}}};
+ $('tr').onclick=()=>{const g=r.redo.pop();if(!g)return;g.forEach(i=>{r.ink.push(i);send({l:i})});r.mine.push(g[0].id);paint(r)};
+ $('tc').onclick=()=>{r.ink=[];paint(r);send({x:1})};
+ $('td').onclick=()=>{const o=document.createElement('canvas'),v=$('vs');o.width=c.width;o.height=c.height;const g=o.getContext('2d');g.drawImage(v,0,0,o.width,o.height);g.drawImage(c,0,0);const a=document.createElement('a');a.href=o.toDataURL();a.download='class-board.png';a.click()}}
+// Typing on the shared screen or whiteboard: tap a spot, type, then press Enter.
+function typeAt(r,e,p){$('typing')?.blur();const i=document.createElement('input');i.id='typing';i.maxLength=80;i.placeholder='Type, then Enter';i.setAttribute('aria-label','Text to add');
+ i.style.cssText=`position:fixed;left:${Math.min(e.clientX,innerWidth-230)}px;top:${e.clientY-20}px;width:220px`;r.el.append(i);i.focus();let done;
+ const end=keep=>{if(done)return;done=true;const t=i.value.trim();i.remove();if(keep&&t&&R===r)put(r,{id:uid(),p,t,c:$('col').value})};
+ i.onkeydown=k=>{if(k.key==='Enter')end(true);if(k.key==='Escape')end(false)};i.onblur=()=>end(true)}
